@@ -1,0 +1,37 @@
+.agent-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agent-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-icon {
+  color: var(--signal-teal);
+  font-size: 14px;
+}
+
+.agent-panel-head h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.agent-panel-dial {
+  flex: 1;
+  max-width: 220px;
+  margin-left: auto;
+}
+
+.agent-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

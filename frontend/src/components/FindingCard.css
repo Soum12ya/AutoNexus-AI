@@ -1,0 +1,104 @@
+.finding-card {
+  background: var(--graphite-900);
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--hairline);
+  border-radius: 4px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.finding-card.severity-critical { border-left-color: var(--alert-red); }
+.finding-card.severity-high,
+.finding-card.severity-medium { border-left-color: var(--caution-amber); }
+.finding-card.severity-low { border-left-color: var(--ok-green); }
+
+.finding-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.finding-card-head h4 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--paper);
+}
+
+.severity-chip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.severity-chip.severity-critical { background: rgba(198, 72, 63, 0.18); color: #e08981; }
+.severity-chip.severity-high,
+.severity-chip.severity-medium { background: rgba(217, 154, 68, 0.18); color: var(--caution-amber); }
+.severity-chip.severity-low { background: rgba(111, 166, 107, 0.18); color: var(--ok-green); }
+
+.finding-narrative {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--paper-dim);
+}
+
+.finding-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  padding: 10px 0;
+}
+
+.metric-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.metric-name {
+  color: var(--paper-dim);
+}
+
+.metric-value {
+  color: var(--paper);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.metric-unit {
+  color: var(--paper-dim);
+  font-weight: 400;
+  margin-left: 2px;
+}
+
+.metric-trend {
+  font-size: 10px;
+  margin-left: 2px;
+}
+.trend-up { color: var(--alert-red); }
+.trend-down { color: var(--ok-green); }
+.trend-flat { color: var(--paper-dim); }
+
+.metric-citation {
+  color: var(--signal-teal);
+  font-size: 10.5px;
+  background: rgba(79, 176, 166, 0.1);
+  padding: 1px 6px;
+  border-radius: 3px;
+  cursor: help;
+}

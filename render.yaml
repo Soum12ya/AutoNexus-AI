@@ -1,0 +1,39 @@
+# Render Blueprint. In the Render dashboard: New -> Blueprint -> point at
+# this repo. Render reads this file and provisions both the web service
+# and the Postgres database in one step, already wired together via
+# DATABASE_URL.
+#
+# Free tier reality (verified against Render's docs, mid-2026):
+#   - Web service: 750 free instance-hours/workspace/month, spins down
+#     after 15 min idle, ~30-60s cold start on the next request.
+#   - Postgres: 1 GB storage, free instance EXPIRES 30 days after
+#     creation (14-day grace period before deletion). Fine for a demo /
+#     portfolio deployment; for anything longer-lived, either upgrade the
+#     DB to a paid instance before day 30, or point DATABASE_URL at an
+#     external always-free Postgres (e.g. Neon) instead -- nothing in the
+#     app cares which Postgres it talks to.
+
+services:
+  - type: web
+    name: automotive-multiagent-api
+    runtime: python
+    plan: free
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn src.api.main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: MOCK_MODE
+        value: "true"          # flip to "false" + set ANTHROPIC_API_KEY for real LLM calls
+      - key: ALLOWED_ORIGINS
+        value: "*"              # tighten to your Vercel URL after the frontend is deployed
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: automotive-agents-db
+          property: connectionString
+
+databases:
+  - name: automotive-agents-db
+    plan: free
+    databaseName: automotive_agents
+    user: automotive_agents_user

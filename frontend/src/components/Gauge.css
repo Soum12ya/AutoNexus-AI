@@ -1,0 +1,62 @@
+.gauge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gauge-label {
+  min-width: 64px;
+  flex-shrink: 0;
+}
+
+.gauge-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  background: var(--graphite-850);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  overflow: visible;
+}
+
+.gauge-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.gauge-tick {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: calc(100% + 4px);
+  background: var(--graphite-950);
+  opacity: 0.6;
+}
+
+.gauge-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gauge-needle {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  border-left: 2px solid;
+  transform: translateX(-1px);
+  transition: left 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gauge-value {
+  min-width: 34px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--paper-dim);
+  flex-shrink: 0;
+}

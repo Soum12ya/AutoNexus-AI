@@ -1,0 +1,72 @@
+:root {
+  /* --- color tokens --- */
+  --graphite-950: #14161a;
+  --graphite-900: #1b1e23;
+  --graphite-850: #22262c;
+  --hairline: #2b2f36;
+  --paper: #e9e6dd;
+  --paper-dim: #9a9a92;
+  --signal-teal: #4fb0a6;
+  --signal-teal-dim: #2f6b65;
+  --caution-amber: #d99a44;
+  --alert-red: #c6483f;
+  --ok-green: #6fa66b;
+
+  /* --- type tokens --- */
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--graphite-950);
+  color: var(--paper);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--signal-teal-dim);
+  color: var(--paper);
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: var(--signal-teal-dim); }
+
+button, textarea, input {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--signal-teal);
+  outline-offset: 2px;
+}
+
+.mono { font-family: var(--font-mono); }
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--paper-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}

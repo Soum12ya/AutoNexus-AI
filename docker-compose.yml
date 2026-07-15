@@ -1,0 +1,27 @@
+version: "3.9"
+
+# Brings up the production-shaped infra locally: Postgres for LangGraph
+# checkpointing/audit trail, Redis for the future Celery task queue.
+# The API itself still runs with `uvicorn src.api.main:app` on the host
+# for this skeleton -- containerizing the app is a one-line Dockerfile
+# addition once you're past the prototype stage.
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: automotive_agents
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    ports:
+      - "6381:6379"
+
+volumes:
+  pgdata:
