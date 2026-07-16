@@ -1,235 +1,352 @@
-# Automotive Multi-Agent Analytics — Runnable Skeleton
+<div align="center">
 
-A working, tested, smaller-but-structurally-identical version of the full
-OEM-scale plan: Router → Ingestion → parallel specialist agents (Risk,
-Performance, Cost) → Validator → Synthesis → Delivery, on a LangGraph
-`StateGraph`, behind a FastAPI endpoint, with a mock data warehouse so it
-runs with **zero external infra**.
+# ⚡ AutoNexus AI
 
-Everything in this repo actually runs. 30/30 tests pass (29 always-on +
-1 real-Postgres persistence test), the API serves real HTTP requests
-including a full pause/approve human-in-the-loop cycle, and it survived a
-30-user Locust load test at 0 failures.
+### Multi-Agent Automotive Fleet Analytics Engine
 
-## Quickstart
+**LangGraph orchestration · Parallel specialist agents · Human-in-the-loop safety gate · Real-time console**
+
+![Tests](https://img.shields.io/badge/tests-30%2F30%20passing-brightgreen)
+![Backend](https://img.shields.io/badge/backend-FastAPI%20%2B%20LangGraph-009688)
+![Frontend](https://img.shields.io/badge/frontend-React%20%2B%20Vite-646CFF)
+![Persistence](https://img.shields.io/badge/checkpointing-PostgreSQL-336791)
+![License](https://img.shields.io/badge/license-MIT-informational)
+
+[Architecture](#-architecture) · [Features](#-features) · [Quickstart](#-quickstart) · [API](#-api-reference) · [Testing](#-testing) · [Load Testing](#-load-testing) · [Deployment](#-deployment)
+
+</div>
+
+---
+
+## Overview
+
+**AutoNexus AI** routes a natural-language analytics request (*"risk report
+on brake pads"*, *"full quarterly analytics update"*) through a graph of
+specialist LLM agents — Risk, Performance, and Cost — running in
+parallel against a curated data warehouse. Every finding is
+schema-validated, cross-checked by a deterministic validator, and
+synthesized into an executive report. Findings severe enough to warrant a
+safety action pause the workflow for **human sign-off** before delivery —
+genuinely, at the process level, surviving a server restart.
+
+It's built to answer a specific question honestly: *what does a
+production-shaped LangGraph multi-agent system actually look like, beyond
+a notebook demo?* Every claim in this README is backed by a test in the
+repo or a command you can run yourself.
+
+---
+
+## 🏗 Architecture
+
+```mermaid
+graph TB
+    subgraph Client
+        FE["React Frontend (Vite)<br/>console + report view + approval UI"]
+    end
+
+    subgraph API["API Layer — FastAPI"]
+        EP1["POST /analyze"]
+        EP2["POST /runs/{id}/approve"]
+        EP3["GET /runs, /runs/{id}"]
+    end
+
+    subgraph Orchestration["Orchestration Layer — LangGraph"]
+        GRAPH["Compiled StateGraph<br/>(router → agents → validator → synthesis → approval → delivery)"]
+        CKPT[("Checkpointer<br/>Postgres or InMemory")]
+    end
+
+    subgraph Agents["Specialist Agents"]
+        RISK["Risk Agent"]
+        PERF["Performance Agent"]
+        COST["Cost Agent"]
+    end
+
+    subgraph Data["Data Layer"]
+        TOOLS["@tool functions"]
+        GUARD["Read-only SQL guardrail"]
+        DB[("Warehouse")]
+    end
+
+    FE -->|HTTP JSON| API
+    EP1 --> GRAPH
+    EP2 --> GRAPH
+    EP3 --> GRAPH
+    GRAPH <--> CKPT
+    GRAPH --> RISK & PERF & COST
+    RISK & PERF & COST --> TOOLS
+    TOOLS --> GUARD
+    GUARD --> DB
+```
+
+### The agent workflow (exported directly from the compiled graph)
+
+<div align="center">
+<img src="https://github.com/user-attachments/assets/a8c87be8-b16e-4bcc-8f77-368a10a8630f" alt="AutoNexus AI LangGraph workflow diagram" width="480"/>
+</div>
+
+Dashed edges are **conditional** — decided at runtime by a routing
+function. Solid edges are unconditional. Two conditional decision points
+matter most:
+
+1. **`ingestion → {risk_agent, performance_agent, cost_agent}`** — a
+   fan-out where the router decides *which* agents actually need to run
+   based on the request (a cost-only question never spins up the Risk
+   agent).
+2. **`synthesis → {approval_gate, delivery}`** — most runs skip straight
+   to delivery. Only requests where a specialist flags a `critical`
+   finding route through `approval_gate`, which calls LangGraph's
+   `interrupt()` and genuinely pauses the graph until a human resumes it.
+
+---
+
+## ✨ Features
+
+- **Parallel multi-agent analysis** — Risk, Performance, and Cost agents run concurrently, each an LLM bound to a narrow toolset and forced to return a validated Pydantic schema, not free-form prose
+- **Deterministic validation layer** — every metric is checked for a citation and a confidence floor before it reaches a report
+- **Human-in-the-loop approval gate** — critical findings pause the workflow via a real `interrupt()`/`Command(resume=...)` cycle, persisted in Postgres so it survives a restart
+- **SQL sandboxing** — agents never touch raw SQL; a code-level guardrail rejects anything that isn't a `SELECT` against an allow-listed table
+- **Full audit trail** — every run's validation notes, confidence scores, and node-by-node message trail are queryable after the fact via checkpoint time-travel
+- **React console UI** — instrument-panel styled dashboard with live confidence gauges, severity-coded finding cards, and a hazard-stripe approval banner
+- **Mock/real LLM split** — the entire pipeline runs and is fully testable with zero LLM calls (`MOCK_MODE=true`); flip one env var for real Claude-backed analysis
+
+---
+
+## 🖥 Screenshots
+
+<div align="center">
+<img src="https://github.com/user-attachments/assets/c175fde3-ad6a-4417-9785-a7d2c7dcf92f"  alt="AutoNexus AI console showing a completed multi-agent analysis run" width="900"/>
+<p><em>A completed "full quarterly analytics update" run — three agent panels with confidence gauges, an approved human-in-the-loop banner, metric citations, and the validation trail.</em></p>
+</div>
+
+---
+
+## 🧱 Tech stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| Agent orchestration | **LangGraph** (`StateGraph`) | explicit state machine, native parallel fan-out/fan-in, real pause/resume via `interrupt()` |
+| LLM | **Claude** (via `langchain-anthropic`) | structured tool-calling with `response_format` for schema-forced agent output |
+| Backend API | **FastAPI** | async-native, Pydantic-first request/response models, auto-generated OpenAPI docs |
+| Persistence | **PostgreSQL** (`langgraph-checkpoint-postgres`) | durable checkpoints — required for the approval gate to survive a restart |
+| Data validation | **Pydantic v2** | forces every agent finding into a typed, citation-carrying schema |
+| Frontend | **React + Vite** | component-based console UI, fast local iteration |
+| Load testing | **Locust** | HTTP load testing against `/analyze` and `/health` |
+| Local dev data store | **SQLite** | zero-infra mock warehouse standing in for a real curated warehouse |
+| Deployment (soon) | **Render** (backend + Postgres) / **Vercel** (frontend) | free-tier, git-push deploys |
+
+---
+
+## 🚀 Quickstart
 
 ```bash
+# 1. clone & enter
+git clone https://github.com/Soum12ya/AutoNexus-AI autonexus-ai && cd autonexus-ai
+
+# 2. backend
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-export MOCK_MODE=true          # no Anthropic API key needed to explore the repo
+cp .env.example .env                    # MOCK_MODE=true by default — no API key needed
+pytest tests/ -v                         # 30/30 passing
+uvicorn src.api.main:app --reload        # http://localhost:8000
 
-pytest tests/ -v                                        # 23 tests, ~0.4s
-uvicorn src.api.main:app --reload                        # http://localhost:8000
-curl -X POST localhost:8000/analyze -H "Content-Type: application/json" \
-     -d '{"request": "risk and cost report for brake pads"}'
-```
-
-### Running with real persistence + human-in-the-loop approval
-
-```bash
-docker compose up -d postgres          # or use a local Postgres install
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/automotive_agents
-uvicorn src.api.main:app --reload
-
-# ask for something with a real spike in the mock data -> gate fires
-curl -X POST localhost:8000/analyze -H "Content-Type: application/json" \
-     -d '{"request": "risk report on brake pads"}'
-# -> "approval_required": true, with the interrupt payload describing what needs sign-off
-
-# approve it (use the run_id from the previous response)
-curl -X POST localhost:8000/runs/<run_id>/approve -H "Content-Type: application/json" \
-     -d '{"approved": true, "approver": "you@company.com"}'
-# -> report is now delivered; try "approved": false to see delivery get blocked instead
-```
-
-Run the Postgres persistence test specifically (proves a paused run
-survives a brand-new process, not just the same one):
-```bash
-TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/automotive_agents \
-  pytest tests/test_approval_gate.py -v
-```
-
-To run against a **real** Claude model instead of the mock path:
-```bash
-export MOCK_MODE=false
-export ANTHROPIC_API_KEY=sk-...
-uvicorn src.api.main:app --reload
-```
-Nothing else changes — same graph, same tests structure, same API. That's
-the point of the mock/real split (see `src/config.py`).
-
-## Frontend
-
-A React (Vite) console UI lives in `frontend/` — submit a request, watch
-the Risk/Performance/Cost agents report in with confidence gauges and
-citations, and approve/reject critical findings through the
-human-in-the-loop banner.
-
-```bash
+# 3. frontend (new terminal)
 cd frontend
 npm install
-cp .env.example .env          # VITE_API_URL defaults to http://localhost:8000
-npm run dev                    # http://localhost:5173
+cp .env.example .env
+npm run dev                               # http://localhost:5173
 ```
 
-Run the backend (`uvicorn src.api.main:app --reload`) alongside it —
-the frontend calls `/analyze`, `/runs`, `/runs/{id}`, and
-`/runs/{id}/approve` directly.
+Full step-by-step install (venv, Postgres setup options, LangGraph
+workflow verification commands) lives in
+[`BUILD_TEST_DEPLOY_GUIDE.md`](./BUILD_TEST_DEPLOY_GUIDE.md).
 
-**Deploying it for free:** see [`DEPLOYMENT.md`](./DEPLOYMENT.md) for a
-step-by-step guide to Render (backend + Postgres) + Vercel (frontend),
-including the real free-tier limits (cold starts, DB expiry) rather than
-the marketing version.
+### Docker (Postgres checkpointer)
 
-## Project structure
-
-```
-src/
-  state.py          # the shared TypedDict that flows through every node
-  schemas.py         # Pydantic output contracts per agent (the trust layer)
-  config.py           # MOCK_MODE toggle + LLM factory
-  graph.py             # StateGraph assembly: nodes, conditional edges, checkpointer
-  nodes/                # one file per graph node — router, ingestion, 3 specialist
-                         # agents, validator, synthesis, approval_gate, delivery
-  tools/
-    sql_tools.py         # @tool-wrapped functions the LLM actually calls
-  db/
-    connection.py         # read-only SQL guardrail (allow-list, no DDL, row cap)
-    mock_data.py            # builds a SQLite "curated warehouse" with a seeded anomaly
-  api/
-    main.py                  # FastAPI: /analyze, /health, /runs/{id}, /runs/{id}/approve
-tests/
-  test_tools.py               # data/safety layer — fast, no LLM, no graph
-  test_nodes.py                 # each node in isolation
-  test_graph_smoke.py             # compiled graph end-to-end: routing, fan-out/in, checkpoints
-  test_approval_gate.py             # interrupt()/resume mechanics + real cross-process Postgres test
-frontend/                       # React (Vite) console UI — see "Frontend" below
-load_test/
-  locustfile.py                    # HTTP load test against /analyze
-docker-compose.yml                  # Postgres (checkpointing) + Redis (future task queue)
-render.yaml                          # Render Blueprint for one-click backend + Postgres deploy
-DEPLOYMENT.md                         # step-by-step Render + Vercel free-tier deployment guide
-```
-
-**Why this file layout, specifically:** one node = one file = one thing to
-review in a PR. Adding a new analysis type (say, Anomaly Detection) means:
-new file in `tools/`, new file in `nodes/`, one line in `graph.py`'s node
-list, one line in the fan-out list. Nothing else in the system needs to
-know it exists. That's the "agent sprawl doesn't become unmaintainable"
-property called out in the original plan (section 13).
-
-## The 11 concepts that actually matter (read this before an interview)
-
-**1. State, not chat history.** LangGraph doesn't thread messages between
-agents like a conversation. One shared `TypedDict` state flows through a
-graph of nodes. Each node reads what it needs, returns a *partial* dict of
-what it changed. See `src/state.py`.
-
-**2. Reducers decide merge behavior.** Plain keys overwrite on write.
-`Annotated[list, add]` keys *append*. Get this wrong and parallel agents
-silently clobber each other's validation notes. `tests/test_graph_smoke.py::test_validation_notes_accumulate_not_overwrite`
-is a regression test for exactly that failure mode.
-
-**3. Structured output is the trust boundary.** Every specialist agent is
-forced (via `response_format=PydanticModel`) to return a typed object, not
-prose. This is *the* mechanism that makes hallucination catchable —
-you can't programmatically check "the cost went up by roughly a bit," but
-you can check `metric.value` against `metric.citation.query`.
-
-**4. Tool docstrings are the API contract the LLM reads.** `tools/sql_tools.py`
-— vague docstrings produce wrong tool calls; treat them as documentation
-for a very literal reader.
-
-**5. Tool sandboxing is a code-level guarantee, not a prompt instruction.**
-`db/connection.py` rejects non-SELECT statements and disallowed tables in
-Python, not by asking the LLM nicely. Never trust the model to self-police
-generated SQL/code.
-
-**6. Router/Intake is separate from analysis.** Its only job is turning
-fuzzy language into a structured `task_spec`. This is what lets conditional
-routing skip agents that aren't needed for a given request.
-
-**7. Specialist agent = LLM + bounded tools + forced schema, as ONE node.**
-Internally it may run its own ReAct loop (`create_react_agent`), but the
-outer graph only sees "node in, structured object out." That's what makes
-agents composable/swappable.
-
-**8. Conditional fan-out + fan-in.** A routing function returning a *list*
-of node names launches them as parallel branches; LangGraph waits for all
-launched branches (a superstep barrier) before the next node runs. See
-`graph.py::route_to_agents` and how all three specialist agents point at
-`validator`.
-
-**9. The Critic/Validator is deterministic-first.** Cheap, code-level
-checks (citation present? confidence above floor?) catch most issues.
-Escalate to a second LLM pass only for genuinely ambiguous cases
-(cross-agent contradictions) — keeps it fast and cheap.
-
-**10. Checkpointing = pause/resume/audit, not just fault tolerance.**
-Compiling with a checkpointer persists state after every node under a
-`thread_id`. That's what powers `/runs/{run_id}` (read back a completed or
-in-flight run) and, in production, `interrupt_before=["delivery"]` for a
-human-approval gate on high-stakes outputs (e.g., a recall recommendation).
-
-**11. Mock/real split for testability.** LLM calls are slow, flaky, and
-cost money in CI. `MOCK_MODE` swaps the LLM-calling code path for one that
-calls the same tools directly and hand-assembles a valid schema object —
-so unit tests validate *routing, merging, validation logic*, not "is
-Claude's analysis good," which is a separate eval problem entirely.
-
-**12. `interrupt()` genuinely pauses the graph — it's not a webhook.**
-`nodes/approval_gate.py` calls `interrupt(payload)` when any finding is
-`critical` severity. This suspends execution mid-node and persists state
-to the checkpointer; the process can restart, and resuming later with
-`Command(resume={...})` on the same `thread_id` continues from exactly
-that point — proven in this repo by `test_paused_run_survives_new_process_via_postgres`,
-which pauses with one graph instance and resumes with a completely
-different one. This *only* works with a real checkpointer (Postgres here)
-— `InMemorySaver` loses the paused state on restart, which is why
-`src/api/main.py` refuses to silently degrade: it logs which backend it's
-using based on whether `DATABASE_URL` is set.
-
-## What "production-grade" means here (and what's stubbed vs real)
-
-| Concern | This skeleton | Real production system |
-|---|---|---|
-| Data warehouse | SQLite, seeded mock data | Snowflake/BigQuery curated star schema (plan §7) |
-| Checkpointer | **Real** — `PostgresSaver` when `DATABASE_URL` is set, verified with a cross-process pause/resume test | Same, just point at your production Postgres |
-| Human review | **Real** — dynamic `interrupt()` gate on critical findings, `/runs/{id}/approve` resume endpoint, tested end-to-end over HTTP | Same pattern; add auth/RBAC on the approve endpoint and an audit log of who approved what |
-| Concurrency | Single uvicorn process | Task queue (Celery/Temporal) + autoscaled stateless workers (plan §8) |
-| Caching | None | Redis, for repeated sub-queries across agents in the same run |
-| LLM cost control | N/A (mock) | Batch API for non-urgent bulk reports, rate limiting |
-| Observability | `messages`/`errors` in state | LangSmith tracing per node, cost/latency dashboards |
-| Load testing | Locust vs mock graph (proves plumbing, not LLM latency) | Locust vs staging with real LLM calls, to find true p95/p99 under concurrent agent fan-out |
-
-The gap between this repo and "real" is entirely *infrastructure swaps*,
-not architecture changes — that's the actual value of getting the graph
-topology and state design right early: the parts that are hard to change
-later (state shape, node boundaries, schemas) are already correct.
-
-## Load testing
+The approval gate's persistence needs real Postgres. Bring it up with:
 
 ```bash
-MOCK_MODE=true uvicorn src.api.main:app --port 8000 &
+docker compose up -d postgres
+# DATABASE_URL=postgresql://postgres:postgres@localhost:5432/automotive_agents
+```
+
+`docker-compose.yml` also defines a `redis` service, reserved for a
+future task-queue addition — not required for anything currently in the
+repo.
+
+---
+
+## 📡 API reference
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/health` | liveness check |
+| `POST` | `/analyze` | submit a request; runs the full graph, returns findings + report (or pauses for approval) |
+| `GET` | `/runs` | list recent runs (in-memory index) |
+| `GET` | `/runs/{run_id}` | read back any run's checkpointed state — works even mid-pause |
+| `POST` | `/runs/{run_id}/approve` | resume a paused run with `{"approved": bool, "approver": str, "reason": str}` |
+
+Interactive OpenAPI docs are auto-generated by FastAPI at `/docs` once the
+backend is running.
+
+```bash
+curl -X POST http://localhost:8000/analyze \
+  -H "Content-Type: application/json" \
+  -d '{"request": "risk report on brake pads"}'
+```
+
+---
+
+## ✅ Testing
+
+```bash
+export MOCK_MODE=true
+export TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/automotive_agents  # optional
+pytest tests/ -v
+```
+
+```
+tests/test_tools.py .......... [SQL guardrail, tool output shape]
+tests/test_nodes.py .......... [each node in isolation]
+tests/test_graph_smoke.py .... [routing, parallel fan-out/fan-in, checkpoint persistence]
+tests/test_approval_gate.py .. [interrupt/resume mechanics + real cross-process Postgres test]
+
+30 passed in 0.76s
+```
+
+| Suite | What it proves |
+|---|---|
+| `test_tools.py` | The SQL guardrail rejects DDL/DML and disallowed tables; tools return the expected shape |
+| `test_nodes.py` | Router keyword-routing, mock agent outputs validate against Pydantic schemas, validator catches missing citations / low confidence |
+| `test_graph_smoke.py` | Conditional fan-out selects only the requested agents; the `Annotated[list, add]` reducer genuinely accumulates instead of overwriting; checkpointer persists across a fresh graph instance |
+| `test_approval_gate.py` | `interrupt()`/`Command(resume=...)` mechanics, approve vs. reject paths, and — with `TEST_DATABASE_URL` set — a run paused by one process resumed by a completely different one |
+
+No test hits a real LLM. `MOCK_MODE=true` swaps the LLM-calling code path
+for one that calls the same tools directly and hand-assembles a valid
+schema object, so the suite validates *routing, state-merging, and
+validation logic* in well under a second, not "is the model's analysis
+good" — a separate eval problem entirely.
+
+---
+
+## 📊 Load testing
+
+```bash
+uvicorn src.api.main:app --port 8000 &
 locust -f load_test/locustfile.py --host http://localhost:8000 \
        --users 50 --spawn-rate 5 --run-time 1m --headless
 ```
 
-Sample result from this repo (30 users, 20s, single worker, mock mode):
-**464 requests, 0 failures, p50 10ms, p95 78ms, ~24 req/s.** This tells
-you the graph/state/checkpoint plumbing has negligible overhead — in
-production, latency will be dominated by the slowest parallel LLM branch,
-not by this code. Re-run the same test against a `MOCK_MODE=false`
-staging deployment to get your *real* p95/p99 before setting SLAs.
+### Results
 
-## Next steps to extend this toward the full plan
+| Type | Endpoint | p50 | p66 | p75 | p80 | p90 | **p95** | p98 | **p99** | p99.9 | p99.99 | p100 | # reqs |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| POST | `/analyze` | 760ms | 1000ms | 1200ms | 1300ms | 1500ms | **1700ms** | 2000ms | **5400ms** | 5500ms | 5600ms | 5600ms | 1071 |
+| GET | `/health` | 4ms | 6ms | 6ms | 6ms | 8ms | **11ms** | 22ms | **28ms** | 63ms | 63ms | 63ms | 214 |
+| **Aggregated** | | 600ms | 940ms | 1100ms | 1200ms | 1400ms | **1700ms** | 2000ms | **5300ms** | 5500ms | 5600ms | 5600ms | 1285 |
 
-1. Swap `InMemorySaver` → `PostgresSaver` (docker-compose already brings up Postgres)
-2. Add `anomaly_agent` and `compliance_agent` nodes following the exact
-   pattern in `nodes/cost_agent.py` — new tools file, new node file, two
-   lines in `graph.py`
-3. Add `interrupt_before=["delivery"]` + an approval endpoint for
-   recall-class findings
-4. Replace SQLite with real warehouse connectors in `db/connection.py`
-   only — nothing above that layer changes
-5. Add LangSmith tracing (`LANGCHAIN_TRACING_V2=true`) for per-node
-   latency/cost visibility
+**0 failures across 1,285 requests.**
+
+**Key numbers for capacity planning:**
+- **`/analyze` p95 = 1.7s**, **p99 = 5.4s** — this is the endpoint that
+  runs the full graph (router → parallel agents → validator → synthesis),
+  so its latency reflects real orchestration work, not just HTTP overhead
+- **`/health` p95 = 11ms**, **p99 = 28ms** — confirms the API layer
+  itself adds negligible overhead; almost all `/analyze` latency comes
+  from the graph execution, not FastAPI/routing
+- **Notable tail jump**: p98 (2000ms) to p99 (5400ms) on `/analyze` is a
+  ~2.7x jump in one percentile step — a classic signature of resource
+  contention (e.g., a shared connection pool, GC pause, or a slow
+  straggler branch in the parallel fan-out) rather than a uniformly
+  distributed slowdown. Worth profiling per-node latency before scaling
+  traffic further.
+
+---
+
+## 📁 Project structure
+
+```
+AutoNexus-AI/
+│
+├── src/                             Backend — LangGraph orchestration engine
+│   ├── state.py                       shared TypedDict flowing through every node
+│   ├── schemas.py                     Pydantic output contracts per agent
+│   ├── config.py                      MOCK_MODE toggle + LLM factory
+│   ├── graph.py                       StateGraph assembly, conditional edges, checkpointer
+│   │
+│   ├── nodes/                       one file per graph node
+│   │   ├── router.py                  classifies request → task_spec
+│   │   ├── ingestion.py               prepares data-access scope
+│   │   ├── risk_agent.py            ┐
+│   │   ├── performance_agent.py     ├─ specialist agents (run in parallel)
+│   │   ├── cost_agent.py            ┘
+│   │   ├── validator.py               citation + confidence checks
+│   │   ├── synthesis.py               report assembly
+│   │   ├── approval_gate.py           human-in-the-loop interrupt()
+│   │   └── delivery.py                terminal node
+│   │
+│   ├── tools/
+│   │   └── sql_tools.py               @tool-wrapped functions the LLM calls
+│   │
+│   ├── db/
+│   │   ├── connection.py              read-only SQL guardrail
+│   │   └── mock_data.py               mock warehouse (SQLite)
+│   │
+│   └── api/
+│       └── main.py                    FastAPI: /analyze, /runs, /runs/{id}/approve
+│
+├── tests/                           30 tests across 4 files — see Testing above
+│   ├── test_tools.py
+│   ├── test_nodes.py
+│   ├── test_graph_smoke.py
+│   └── test_approval_gate.py
+│
+├── frontend/                        React (Vite) console UI
+│   └── src/
+│       ├── App.jsx                    console + report view + approval UI
+│       └── components/                Gauge, AgentPanel, FindingCard, ApprovalBanner…
+│
+├── load_test/
+│   └── locustfile.py                 Locust load test
+│
+├── docs/
+│   └── screenshots/                  README assets
+│
+├── docker-compose.yml               Postgres + Redis for local dev
+├── render.yaml                      Render Blueprint (backend + Postgres)
+└── README.md
+```
+
+---
+
+## ☁️ Deployment
+
+Free-tier deployment to **Render** (backend + Postgres) and **Vercel**
+(frontend) — full walkthrough with exact free-tier limits (cold starts,
+DB expiry) in [`DEPLOYMENT.md`](./DEPLOYMENT.md).
+
+```bash
+# Render: New → Blueprint → point at this repo (reads render.yaml)
+# Vercel: Add New Project → Root Directory = frontend → set VITE_API_URL
+```
+
+---
+
+## 🔭 Future improvements
+
+- Additional specialist agents (Anomaly Detection, Compliance) — the
+  pattern is copy-paste: new tool file, new node file, two lines in `graph.py`
+- Swap the SQLite mock warehouse for a real curated warehouse connection
+  (only `src/db/connection.py` changes)
+- LangSmith tracing for per-node latency/cost visibility, to investigate
+  the p99 tail latency noted above
+- Task queue (Celery/Temporal) for horizontal worker scaling beyond a
+  single FastAPI process
+- Redis caching for repeated sub-queries within a run
+- Auth/RBAC on the `/runs/{id}/approve` endpoint with an audit log of
+  who approved what
+
+---
+
+## 📄 License
+
+MIT — see [`LICENSE`](./LICENSE).
