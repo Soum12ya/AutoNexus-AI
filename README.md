@@ -156,10 +156,6 @@ cp .env.example .env
 npm run dev                               # http://localhost:5173
 ```
 
-Full step-by-step install (venv, Postgres setup options, LangGraph
-workflow verification commands) lives in
-[`BUILD_TEST_DEPLOY_GUIDE.md`](./BUILD_TEST_DEPLOY_GUIDE.md).
-
 ### Docker (Postgres checkpointer)
 
 The approval gate's persistence needs real Postgres. Bring it up with:
@@ -321,8 +317,7 @@ AutoNexus-AI/
 ## ☁️ Deployment
 
 Free-tier deployment to **Render** (backend + Postgres) and **Vercel**
-(frontend) — full walkthrough with exact free-tier limits (cold starts,
-DB expiry) in [`DEPLOYMENT.md`](./DEPLOYMENT.md).
+(frontend) — Coming Soon
 
 ```bash
 # Render: New → Blueprint → point at this repo (reads render.yaml)
